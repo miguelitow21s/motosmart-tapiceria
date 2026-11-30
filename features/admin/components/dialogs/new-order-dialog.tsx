@@ -3,6 +3,7 @@
 import { useId, useMemo, useState } from "react";
 import { CheckCircle2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { currentPrice } from "@/components/ui/price";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,7 +83,11 @@ export function NewOrderDialog({
   const designOptions = useMemo(() => {
     const brandName = new Map(brands.map((brand) => [brand.id, brand.name]));
     return designs
-      .map((design) => ({ id: design.id, label: `${design.name} · ${brandName.get(design.brand_id) ?? ""}`, price: design.discount_price ?? design.base_price }))
+      .map((design) => {
+        // El precio que ve el cliente hoy: el de promoción solo si está vigente.
+        const { value, showable } = currentPrice(design);
+        return { id: design.id, label: `${design.name} · ${brandName.get(design.brand_id) ?? ""}`, price: showable ? value : null };
+      })
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
   }, [designs, brands]);
 

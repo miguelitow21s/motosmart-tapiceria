@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode, type SelectHTMLAttributes } fr
 import { ChevronDown, ChevronRight, ImagePlus } from "lucide-react";
 import { fieldClasses } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatThousands, parseDigits } from "@/features/admin/lib/format";
+import { formatThousands, parseDigits, parsePastedAmount } from "@/features/admin/lib/format";
 import { cn } from "@/lib/cn";
 
 /** Ids de la pista y el error de un campo, para aria-describedby. */
@@ -186,6 +186,11 @@ export function PriceInput({
         autoComplete="off"
         value={value == null ? "" : formatThousands(value)}
         onChange={(event) => onValueChange(parseDigits(event.target.value))}
+        onPaste={(event) => {
+          // Lo pegado reemplaza el monto completo y sin centavos (ver parsePastedAmount).
+          event.preventDefault();
+          onValueChange(parsePastedAmount(event.clipboardData.getData("text")));
+        }}
         className={cn(fieldClasses, "tabular h-12 pl-8")}
       />
     </div>

@@ -85,6 +85,8 @@ export function CheckoutForm({ designId, designSlug, amount }: { designId: strin
       onSubmit={() => void trackEvent("checkout_start", { source: "diseno", reference: designSlug })}
     >
       <input type="hidden" name="design_id" value={designId} />
+      {/* El total que el cliente está viendo: si cambió al pagar, se le avisa. */}
+      <input type="hidden" name="expected_amount" value={amount} />
       <Field name="name" label="Nombre completo" error={fields.name}>
         {(props) => <Input {...props} name="name" autoComplete="name" required maxLength={120} />}
       </Field>

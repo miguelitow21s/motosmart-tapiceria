@@ -13,6 +13,16 @@ export function parseDigits(text: string): number | null {
   return digits ? Number(digits) : null;
 }
 
+/**
+ * Lee un precio pegado de Excel, de un chat o del banco: «$ 145.000,00» o
+ * «145,000.00» son 145.000 pesos. Los centavos (una coma o un punto con 1 o
+ * 2 cifras al final) se quitan; si no, «145.000,00» se leería 14.500.000.
+ * Solo al pegar: al borrar tecleando, «145.00» es un paso hacia «14.500».
+ */
+export function parsePastedAmount(text: string): number | null {
+  return parseDigits(text.trim().replace(/[.,]\d{1,2}$/, ""));
+}
+
 // Los límites viven en lib/price-limits.ts: la tienda usa los mismos para no
 // mostrar un precio mal escrito.
 export { MIN_PRICE, priceLooksIncomplete };

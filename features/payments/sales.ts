@@ -64,20 +64,40 @@ export type Summary = {
   profit: number;
   /** Cuántas de las ventas tienen costo (la ganancia solo cuenta esas). */
   withCost: number;
+  /** Lo vendido en las ventas que tienen costo: la base del margen. */
+  costedTotal: number;
 };
 
 export function summarize(sales: Order[]): Summary {
   let total = 0;
   let profit = 0;
   let withCost = 0;
+  let costedTotal = 0;
   for (const order of sales) {
     total += order.amount_cop;
     if (order.cost_cop != null) {
       profit += order.amount_cop - order.cost_cop;
       withCost += 1;
+      costedTotal += order.amount_cop;
     }
   }
-  return { total, count: sales.length, average: sales.length ? Math.round(total / sales.length) : 0, profit, withCost };
+  return {
+    total,
+    count: sales.length,
+    average: sales.length ? Math.round(total / sales.length) : 0,
+    profit,
+    withCost,
+    costedTotal
+  };
+}
+
+/**
+ * Margen de ganancia: solo sobre las ventas que tienen costo anotado. Contra
+ * todo lo vendido saldría más bajo de lo real (las ventas sin costo suman al
+ * total pero no a la ganancia). null si ninguna tiene costo.
+ */
+export function margin(summary: Pick<Summary, "profit" | "costedTotal">): number | null {
+  return summary.costedTotal > 0 ? summary.profit / summary.costedTotal : null;
 }
 
 /** Ventas de un periodo: un mes ("2026-11") o los meses dados. */
