@@ -1,7 +1,7 @@
 // Pruebas de las cuentas de ventas. Correr: npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bogotaDay, bogotaMonth, byDesign, byMethod, change, lastMonths, monthlySales, ordersCsv, receivable, salesIn, summarize } from "./sales.ts";
+import { bogotaDay, bogotaMonth, byDesign, byMethod, change, lastMonths, margin, monthlySales, ordersCsv, receivable, salesIn, summarize } from "./sales.ts";
 import type { Order } from "./types.ts";
 
 let next = 0;
@@ -63,6 +63,10 @@ test("solo cuentan los pedidos pagados, por la fecha del pago", () => {
   assert.equal(november.average, 110000);
   assert.equal(november.profit, 80000);
   assert.equal(november.withCost, 1);
+  assert.equal(november.costedTotal, 200000);
+  // 80.000 de ganancia sobre los 200.000 que tienen costo: 40 %, no 24 %.
+  assert.equal(margin(november), 0.4);
+  assert.equal(margin(summarize([])), null);
   assert.deepEqual(receivable(orders), { total: 999000, count: 1 });
 });
 

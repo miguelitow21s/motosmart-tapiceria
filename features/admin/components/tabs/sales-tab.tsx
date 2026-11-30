@@ -17,6 +17,7 @@ import {
   byMethod,
   change,
   lastMonths,
+  margin,
   monthLabel,
   monthlySales,
   ordersCsv,
@@ -349,7 +350,7 @@ function Kpis({
   compareLabel: string;
   pending: { total: number; count: number };
 }) {
-  const margin = current.withCost && current.total ? current.profit / current.total : null;
+  const marginRatio = margin(current);
   return (
     <ul className="grid grid-cols-2 gap-3 lg:grid-cols-6">
       <Tile label="Vendido" className="col-span-2">
@@ -369,7 +370,7 @@ function Kpis({
           <>
             <span className="block text-3xl leading-none font-semibold">{compactCOP(current.profit)}</span>
             <span className="text-sm text-ink-3">
-              {margin !== null ? `${Math.round(margin * 100)} % de margen` : ""}
+              {marginRatio !== null ? `${Math.round(marginRatio * 100)} % de margen` : ""}
               {current.withCost < current.count ? ` · ${current.withCost} de ${current.count} con costo` : ""}
             </span>
           </>

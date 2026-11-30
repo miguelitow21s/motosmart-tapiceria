@@ -17,6 +17,7 @@ import {
   storeOrderAllowed
 } from "@/features/payments/server/orders";
 import { MIN_CHARGE_COP } from "@/features/payments/types";
+import { formatCOP } from "@/lib/utils";
 
 /*
   Lo que la tienda le pide al servidor para pagar. Son Server Actions: Next
@@ -99,6 +100,13 @@ export async function startStoreCheckout(_prev: CheckoutState, form: FormData): 
     const { value, showable } = currentPrice(design);
     if (!showable || value < MIN_CHARGE_COP) {
       return { error: "Este diseño se cotiza por WhatsApp: escríbenos y te damos el precio." };
+    }
+    // El botón decía un total; si entre tanto cambió el precio o terminó una
+    // promoción, no se manda a pagar otro valor sin avisar.
+    if (Number(form.get("expected_amount")) !== value) {
+      return {
+        error: `El precio de esta silla cambió: ahora es ${formatCOP(value)}. Recarga la página para ver el total nuevo antes de pagar.`
+      };
     }
     // x-real-ip la pone Vercel (el cliente no la controla).
     const ipHash = ipFingerprint((await headers()).get("x-real-ip"), config.integritySecret);
