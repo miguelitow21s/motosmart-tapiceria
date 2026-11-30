@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { canAccessAdmin, getCurrentUserRole } from "@/lib/auth";
+import { canAccessAdmin, getCurrentUserRole, isAdmin } from "@/lib/auth";
 import { logAdminActivity } from "@/lib/admin-activity";
 import { assertCsrf } from "@/lib/security";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { invalidPayload, internalError, readJson } from "@/lib/api-response";
+
+const MONEY_FEATURES = new Set(["payments_enabled"]);
 
 const featureSchema = z.object({
   name: z.string().min(2).max(120),
@@ -43,6 +45,10 @@ export async function PATCH(request: Request) {
 
   const parsed = featureSchema.safeParse(await readJson(request));
   if (!parsed.success) return invalidPayload(parsed.error);
+  // Cobrar en línea es cosa de dinero: lo decide solo el rol admin (igual que Ventas).
+  if (MONEY_FEATURES.has(parsed.data.name) && !isAdmin(role)) {
+    return NextResponse.json({ error: "Solo la administradora puede encender o apagar los pagos." }, { status: 403 });
+  }
 
   const supabase = createAdminSupabaseClient();
   const { error } = await supabase

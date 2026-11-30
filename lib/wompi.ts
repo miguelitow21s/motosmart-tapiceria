@@ -69,19 +69,24 @@ export type CheckoutCustomer = { email?: string | null; fullName?: string | null
  */
 export function checkoutUrl(
   config: WompiConfig,
-  { reference, amountInCents, redirectUrl, customer }: {
+  { reference, amountInCents, redirectUrl, expiresAt, customer }: {
     reference: string;
     amountInCents: number;
     redirectUrl: string;
+    /** Desde cuándo Wompi ya no deja pagar este enlace (va dentro de la firma). */
+    expiresAt: Date;
     customer?: CheckoutCustomer;
   }
 ) {
+  // ISO 8601 en UTC, como lo pide Wompi: 2023-06-09T20:28:50.000Z.
+  const expirationTime = expiresAt.toISOString();
   const params = new URLSearchParams({
     "public-key": config.publicKey,
     currency: "COP",
     "amount-in-cents": String(amountInCents),
     reference,
-    "signature:integrity": integritySignature(reference, amountInCents, "COP", config.integritySecret),
+    "expiration-time": expirationTime,
+    "signature:integrity": integritySignature(reference, amountInCents, "COP", config.integritySecret, expirationTime),
     "redirect-url": redirectUrl
   });
   const email = customer?.email?.trim();

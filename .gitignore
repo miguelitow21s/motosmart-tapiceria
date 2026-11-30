@@ -19,3 +19,6 @@ supabase/.temp
 
 # Moldes, medidas y estampados del taller (material interno, pesado y con logos de terceros)
 /supabase/moldes/
+
+# Guías con datos de acceso: nunca al repositorio (es público)
+GUIA_ADMIN_NATI.*

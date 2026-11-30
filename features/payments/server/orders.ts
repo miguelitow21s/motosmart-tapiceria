@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
+import { ipBucket } from "@/lib/client-ip";
 import { siteConfig } from "@/config/site";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { checkoutUrl, type WompiConfig, type WompiTransaction } from "@/lib/wompi";
@@ -70,6 +71,12 @@ export function resultUrl(token: string) {
 export async function startPayment(supabase: Admin, config: WompiConfig, order: Order) {
   const reference = `${order.code}-${Date.now().toString(36).toUpperCase()}`;
   const amountInCents = order.amount_cop * 100;
+  // El enlace de Wompi vence: una compra de la tienda cuando vence su precio
+  // (48 h desde el pedido); un cobro, al día de abrirlo (se abre otro gratis).
+  const expiresAt =
+    order.kind === "tienda"
+      ? new Date(Date.parse(order.created_at) + STORE_ORDER_TTL_MS)
+      : new Date(Date.now() + PAY_LINK_TTL_MS);
   const { error } = await supabase.from("payments").insert({
     order_id: order.id,
     reference,
@@ -81,6 +88,7 @@ export async function startPayment(supabase: Admin, config: WompiConfig, order: 
     reference,
     amountInCents,
     redirectUrl: resultUrl(order.token),
+    expiresAt,
     customer: { email: order.customer_email, fullName: order.customer_name, phone: order.customer_phone }
   });
 }
@@ -149,30 +157,34 @@ export async function applyTransaction(
   return result;
 }
 
-/** Huella de la IP del comprador (sha256 con sal): sirve para contar, no para identificar. */
+/**
+ * Huella de la IP del comprador (sha256 con sal): sirve para contar, no para
+ * identificar. Una IPv6 cuenta por su /64 (ver lib/client-ip.ts).
+ */
 export function ipFingerprint(ip: string | null, salt: string) {
-  if (!ip) return null;
-  return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+  const bucket = ipBucket(ip);
+  if (!bucket) return null;
+  return createHash("sha256").update(`${salt}:${bucket}`).digest("hex").slice(0, 32);
 }
 
 /**
  * Freno a pedidos en masa desde la tienda, por cuarto de hora: pocos por
- * celular y por IP, y un tope general alto solo como red de seguridad. No
- * reemplaza a Wompi (que cobra), solo evita que alguien llene la tabla de
+ * celular y por IP (o /64 en IPv6). Ya no hay tope general: uno que todos
+ * comparten lo llena un robot y deja sin comprar a los clientes de verdad.
+ * No reemplaza a Wompi (que cobra), solo evita que alguien llene la tabla de
  * pedidos falsos. El conteo no es atómico: frena abusos, no es exacto.
  */
 export async function storeOrderAllowed(supabase: Admin, phone: string, ipHash: string | null) {
   const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-  const count = (column: "customer_phone" | "client_ip_hash" | "kind", value: string) =>
+  const count = (column: "customer_phone" | "client_ip_hash", value: string) =>
     supabase.from("orders").select("id", { count: "exact", head: true }).eq(column, value).gte("created_at", since);
-  const [samePhone, sameIp, all] = await Promise.all([
+  const [samePhone, sameIp] = await Promise.all([
     count("customer_phone", phone),
-    ipHash ? count("client_ip_hash", ipHash) : Promise.resolve({ count: 0, error: null }),
-    count("kind", "tienda")
+    ipHash ? count("client_ip_hash", ipHash) : Promise.resolve({ count: 0, error: null })
   ]);
-  const failed = samePhone.error ?? sameIp.error ?? all.error;
+  const failed = samePhone.error ?? sameIp.error;
   if (failed) throw new Error(failed.message);
-  return (samePhone.count ?? 0) < 5 && (sameIp.count ?? 0) < 8 && (all.count ?? 0) < 400;
+  return (samePhone.count ?? 0) < 5 && (sameIp.count ?? 0) < 8;
 }
 
 /** Tope de intentos de pago por pedido: 10 por hora. */
@@ -189,3 +201,6 @@ export async function paymentAttemptAllowed(supabase: Admin, orderId: string) {
 
 /** Un pedido de la tienda guarda el precio del día: vence a las 48 horas. */
 export const STORE_ORDER_TTL_MS = 48 * 60 * 60 * 1000;
+
+/** Un enlace de Wompi de un cobro vale un día; en /pagar se abre otro cuando se quiera. */
+const PAY_LINK_TTL_MS = 24 * 60 * 60 * 1000;

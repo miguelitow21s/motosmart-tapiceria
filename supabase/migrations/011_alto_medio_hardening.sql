@@ -28,15 +28,9 @@
 drop policy if exists "anon insert analytics" on public.analytics_events;
 revoke insert on public.analytics_events from anon, authenticated;
 
+-- custom_orders ya no se escribe desde el cliente (la 018 lo cerró del todo).
 drop policy if exists "user create custom order" on public.custom_orders;
-create policy "user create custom order" on public.custom_orders
-for insert to anon, authenticated
-with check (
-  (auth.uid() = user_id or user_id is null)
-  and status = 'pending'
-);
 revoke insert on public.custom_orders from anon, authenticated;
-grant insert (user_id, payload, status) on public.custom_orders to anon, authenticated;
 
 ------------------------------------------------------------------------
 -- 2) Grants de SELECT explicitos por tabla en vez del blanket grant de la
