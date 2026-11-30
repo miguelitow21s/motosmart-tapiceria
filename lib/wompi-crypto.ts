@@ -14,8 +14,18 @@ const sha256 = (text: string) => createHash("sha256").update(text, "utf8").diges
  * Sin ella Wompi rechaza el pago, y con ella nadie puede cambiar el monto en
  * el enlace: la firma deja de cuadrar.
  */
-export function integritySignature(reference: string, amountInCents: number, currency: string, secret: string) {
-  return sha256(`${reference}${amountInCents}${currency}${secret}`);
+/**
+ * Firma de integridad del Web Checkout: referencia + monto + moneda
+ * [+ fecha de vencimiento, si el enlace vence] + secreto (docs de Wompi).
+ */
+export function integritySignature(
+  reference: string,
+  amountInCents: number,
+  currency: string,
+  secret: string,
+  expirationTime?: string
+) {
+  return sha256(`${reference}${amountInCents}${currency}${expirationTime ?? ""}${secret}`);
 }
 
 /** Lee "transaction.amount_in_cents" dentro de `data` del evento. */

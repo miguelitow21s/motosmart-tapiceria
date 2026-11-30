@@ -11,6 +11,14 @@ test("firma de integridad: ejemplo de la documentación de Wompi", () => {
   );
 });
 
+test("firma de integridad con vencimiento: la fecha va entre la moneda y el secreto", () => {
+  const secret = "prod_integrity_Z5mMke9x0k8gpErbDqwrJXMqsI6SFli6";
+  assert.equal(
+    integritySignature("sk8-438k4-xmxm392-sn2m", 2490000, "COP", secret, "2023-06-09T20:28:50.000Z"),
+    createHash("sha256").update(`sk8-438k4-xmxm392-sn2m2490000COP2023-06-09T20:28:50.000Z${secret}`).digest("hex")
+  );
+});
+
 // Evento de la documentación: propiedades id, status y amount_in_cents.
 const SECRET = "prod_events_OcHnIzeBl5socpwByQ4hA52Em3USQ93Z";
 const event = {

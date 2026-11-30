@@ -1,11 +1,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { clientIp, ipBucket } from "@/lib/client-ip";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { readJson } from "@/lib/api-response";
 
+// Solo los eventos que manda la tienda (lib/analytics.ts), con datos cortos:
+// así nadie llena la base con basura desde este endpoint público.
+const EVENTS = ["whatsapp_click", "brand_click", "checkout_start"] as const;
+const PER_IP_LIMIT = 120;
+const WINDOW_MS = 60 * 60 * 1000;
+
 const eventSchema = z.object({
-  name: z.string().min(2).max(100),
-  payload: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional()
+  name: z.enum(EVENTS),
+  payload: z
+    .record(z.string().max(40), z.union([z.string().max(160), z.number(), z.boolean()]))
+    .refine((value) => Object.keys(value).length <= 6)
+    .optional()
 });
 
 export async function POST(request: Request) {
@@ -18,8 +28,20 @@ export async function POST(request: Request) {
   // anon, cualquiera podia escribir directo contra PostgREST con la anon key
   // (publica por diseno), sin pasar por este endpoint. La migracion 011
   // revoca ese insert; ahora solo el servidor escribe, con service_role.
-  const ip = (request.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+  const ip = ipBucket(clientIp(request.headers)) ?? "unknown";
   const supabase = createAdminSupabaseClient();
+  // Tope por IP y por hora: pasado el tope se responde bien pero no se guarda.
+  const { count, error: countError } = await supabase
+    .from("analytics_events")
+    .select("id", { count: "exact", head: true })
+    .eq("ip", ip)
+    .gte("created_at", new Date(Date.now() - WINDOW_MS).toISOString());
+  if (countError) {
+    console.error("analytics count", countError.message);
+    return NextResponse.json({ ok: true, skipped: true }, { status: 202 });
+  }
+  if ((count ?? 0) >= PER_IP_LIMIT) return NextResponse.json({ ok: true, skipped: true }, { status: 202 });
+
   const { error } = await supabase.from("analytics_events").insert({
     event_name: parsed.data.name,
     payload: parsed.data.payload ?? {},

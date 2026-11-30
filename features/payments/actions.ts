@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { currentPrice } from "@/components/ui/price";
+import { clientIp } from "@/lib/client-ip";
 import { sanitizeText } from "@/lib/security";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { wompiConfig } from "@/lib/wompi";
@@ -109,7 +110,7 @@ export async function startStoreCheckout(_prev: CheckoutState, form: FormData): 
       };
     }
     // x-real-ip la pone Vercel (el cliente no la controla).
-    const ipHash = ipFingerprint((await headers()).get("x-real-ip"), config.integritySecret);
+    const ipHash = ipFingerprint(clientIp(await headers()), config.integritySecret);
     if (!(await storeOrderAllowed(supabase, phone, ipHash))) {
       return { error: "Ya abriste varios pagos hace poco. Espera unos minutos o escríbenos por WhatsApp." };
     }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clientIp, ipBucket } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { assertCsrf, loginSchema } from "@/lib/security";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
@@ -66,8 +67,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Escribe un correo y una contraseña válidos." }, { status: 400 });
   }
 
-  const ip = (request.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
-  const state = await checkRateLimit(parsed.data.email);
+  // IPv6 por su /64: así se guarda y así se cuenta.
+  const ip = ipBucket(clientIp(request.headers)) ?? "unknown";
+  const state = await checkRateLimit(parsed.data.email, ip === "unknown" ? null : ip);
 
   if (!state.allowed) {
     return NextResponse.json(

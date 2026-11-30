@@ -48,13 +48,9 @@ $$;
 drop policy if exists "anon insert analytics" on public.analytics_events;
 drop policy if exists "service insert login attempts" on public.login_attempts;
 
+-- custom_orders: nadie escribe desde el cliente (ver la 018).
 drop policy if exists "user create custom order" on public.custom_orders;
-create policy "user create custom order" on public.custom_orders
-for insert to anon, authenticated
-with check (
-  (auth.uid() = user_id or user_id is null)
-  and status = 'pending'
-);
+revoke insert on public.custom_orders from anon, authenticated;
 
 alter table public.features add column if not exists is_public boolean not null default false;
 drop policy if exists "public read features" on public.features;
