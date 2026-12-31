@@ -27,6 +27,7 @@ import {
   priceNeedsReview
 } from "@/features/admin/lib/format";
 import { PROMO_LABELS, promoState } from "@/features/admin/lib/promo";
+import { repeatedNameRefs } from "@/features/admin/lib/slug";
 import { goToTab } from "@/features/admin/lib/tabs";
 import { retry, setAdminState, useAdminData, useAdminStore } from "@/features/admin/store/admin-data";
 import type { Design } from "@/features/admin/types";
@@ -56,10 +57,15 @@ export function DesignsTab() {
 
   const brandNames = useMemo(() => new Map(brands.map((brand) => [brand.id, brand.name])), [brands]);
 
+  // Con dos sillas del mismo nombre, la lista muestra también la referencia que
+  // llega en el mensaje de WhatsApp, y se puede buscar por ella.
+  const refs = useMemo(() => repeatedNameRefs(designs), [designs]);
+  const subtitle = (design: Design) => [brandNames.get(design.brand_id) ?? "Sin marca", refs.get(design.id)].filter(Boolean).join(" · ");
+
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("es");
     const list = designs.filter((design) => {
-      if (q && !`${design.name} ${brandNames.get(design.brand_id) ?? ""}`.toLocaleLowerCase("es").includes(q)) return false;
+      if (q && !`${design.name} ${brandNames.get(design.brand_id) ?? ""} ${design.slug}`.toLocaleLowerCase("es").includes(q)) return false;
       if (brandFilter !== "all" && design.brand_id !== brandFilter) return false;
       if (filter === "active" && !design.is_active) return false;
       if (filter === "hidden" && design.is_active) return false;
@@ -213,10 +219,10 @@ export function DesignsTab() {
             <>
               <ul className="divide-y divide-line rounded-lg border border-line xl:hidden">
                 {filtered.map((design) => (
-                  <DesignRow key={design.id} design={design} brandName={brandNames.get(design.brand_id)} />
+                  <DesignRow key={design.id} design={design} subtitle={subtitle(design)} />
                 ))}
               </ul>
-              <DesignTable designs={filtered} brandNames={brandNames} />
+              <DesignTable designs={filtered} subtitle={subtitle} />
             </>
           )}
         </div>
@@ -255,7 +261,7 @@ function toggleVisible(design: Design) {
 }
 
 /** Teléfono: tarjeta con foto, precio editable y el interruptor de visible. */
-function DesignRow({ design, brandName }: { design: Design; brandName?: string }) {
+function DesignRow({ design, subtitle }: { design: Design; subtitle: string }) {
   return (
     <li className="flex gap-3 p-3">
       <button
@@ -274,7 +280,7 @@ function DesignRow({ design, brandName }: { design: Design; brandName?: string }
         >
           <span className="line-clamp-2 wrap-anywhere">{design.name}</span>
         </button>
-        <p className="truncate text-sm text-ink-2">{brandName ?? "Sin marca"}</p>
+        <p className="truncate text-sm text-ink-2">{subtitle}</p>
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
           <InlinePrice design={design} />
           {/* En el teléfono no hay columna «Visible»: el estado apagado se nombra. */}
@@ -297,7 +303,7 @@ function DesignRow({ design, brandName }: { design: Design; brandName?: string }
 }
 
 /** Escritorio: tabla de una línea por diseño. */
-function DesignTable({ designs, brandNames }: { designs: Design[]; brandNames: Map<string, string> }) {
+function DesignTable({ designs, subtitle }: { designs: Design[]; subtitle: (design: Design) => string }) {
   return (
     <div className="hidden overflow-hidden rounded-lg border border-line xl:block">
       <table className="w-full text-left">
@@ -340,7 +346,7 @@ function DesignTable({ designs, brandNames }: { designs: Design[]; brandNames: M
                 <button type="button" onClick={() => editDesign(design)} className="flex min-h-11 max-w-full items-center text-left">
                   <span className="min-w-0 truncate font-semibold hover:underline">{design.name}</span>
                 </button>
-                <span className="block truncate text-sm text-ink-2">{brandNames.get(design.brand_id) ?? "Sin marca"}</span>
+                <span className="block truncate text-sm text-ink-2">{subtitle(design)}</span>
               </td>
               <td className="px-3 py-2">
                 <InlinePrice design={design} />

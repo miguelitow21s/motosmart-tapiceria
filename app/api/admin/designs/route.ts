@@ -6,6 +6,7 @@ import { assertCsrf, sanitizeText } from "@/lib/security";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { invalidPayload, internalError, readJson } from "@/lib/api-response";
 import { MAX_PRICE } from "@/lib/price-limits";
+import { freeSlug } from "@/features/admin/lib/slug";
 
 // Postgres/PostgREST devuelve timestamptz como "2026-09-29T20:00:00+00:00".
 // z.string().datetime() sin offset solo acepta "...Z", asi que cualquier
@@ -100,7 +101,27 @@ function normalizePromotionPayload(payload: z.infer<typeof designSchema>) {
   };
 }
 
-const DUPLICATE_DESIGN_MESSAGE = "Ya existe un diseño con esa dirección en esta marca. Usa otro nombre o cambia la dirección.";
+const DUPLICATE_DESIGN_MESSAGE = "Otro diseño de esta marca ya usa esa dirección. Cámbiala en «Dirección en la web».";
+
+// Dos sillas pueden llamarse igual («BOXER CT 100» en negro y en rojo). Antes
+// la segunda se rechazaba porque su dirección, que sale del nombre, ya estaba
+// usada en la marca. Ahora toma la siguiente libre (boxer-ct-100-2). Se
+// reintenta por si otra persona del panel guarda la misma en ese instante.
+const MAX_SLUG_ATTEMPTS = 4;
+
+async function insertDesign(
+  supabase: ReturnType<typeof createAdminSupabaseClient>,
+  payload: ReturnType<typeof normalizePromotionPayload>
+) {
+  for (let attempt = 1; ; attempt += 1) {
+    const { data: rows, error: readError } = await supabase.from("designs").select("slug").eq("brand_id", payload.brand_id);
+    if (readError) return { created: null, error: readError };
+    const slug = freeSlug(payload.slug, rows.map((row) => String(row.slug)));
+    const { data, error } = await supabase.from("designs").insert({ ...payload, slug }).select("id").single();
+    if (!error) return { created: { id: String(data.id), slug }, error: null };
+    if (error.code !== "23505" || attempt >= MAX_SLUG_ATTEMPTS) return { created: null, error };
+  }
+}
 
 // La foto se sube antes de guardar el diseño (al crear uno nuevo aun no hay
 // id), asi que la fila de la galeria queda "Sin vincular". Al guardar se
@@ -162,7 +183,7 @@ export async function POST(request: Request) {
 
   const supabase = createAdminSupabaseClient();
   const payload = normalizePromotionPayload(parsed.data);
-  const { data: created, error } = await supabase.from("designs").insert(payload).select("id").single();
+  const { created, error } = await insertDesign(supabase, payload);
   if (error?.code === "23505") return NextResponse.json({ error: DUPLICATE_DESIGN_MESSAGE }, { status: 409 });
   if (error) return internalError("designs POST", error);
   await linkMainImage(supabase, created.id, payload.brand_id, payload.image_url);
@@ -170,7 +191,7 @@ export async function POST(request: Request) {
     action: "create",
     entity: "design",
     entityId: created.id,
-    detail: { slug: payload.slug, brand_id: payload.brand_id }
+    detail: { slug: created.slug, brand_id: payload.brand_id }
   });
 
   return NextResponse.json({ ok: true, id: created.id }, { status: 201 });
