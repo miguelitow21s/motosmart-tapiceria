@@ -1,6 +1,7 @@
 "use client";
 
 import type { DemoSeed } from "@/features/admin/demo/demo-seed";
+import { freeSlug } from "@/features/admin/lib/slug";
 import { MAX_PRICE } from "@/lib/price-limits";
 
 /*
@@ -12,6 +13,8 @@ import { MAX_PRICE } from "@/lib/price-limits";
 */
 
 type Row = Record<string, unknown>;
+
+const DUPLICATE_DESIGN_MESSAGE = "Otro diseño de esta marca ya usa esa dirección. Cámbiala en «Dirección en la web».";
 
 const LATENCY_MS = 250;
 const DAY = 24 * 3600 * 1000;
@@ -78,7 +81,7 @@ export function createDemoTransport(seed: DemoSeed) {
     const duplicate = db.designs.find(
       (design) => design.id !== row.id && design.brand_id === row.brand_id && design.slug === row.slug
     );
-    if (duplicate) return "Ya existe un diseño con esa dirección en esta marca. Usa otro nombre o cambia la dirección.";
+    if (duplicate) return DUPLICATE_DESIGN_MESSAGE;
     return null;
   }
 
@@ -94,9 +97,11 @@ export function createDemoTransport(seed: DemoSeed) {
   async function designs(method: string, body: Row) {
     if (method === "GET") return json({ data: db.designs });
     if (method === "POST") {
-      const row: Row = { ...body, id: newId(), created_at: new Date().toISOString() };
+      // Como la ruta real: un nombre repetido toma la siguiente dirección libre.
+      const taken = db.designs.filter((design) => design.brand_id === body.brand_id).map((design) => str(design.slug));
+      const row: Row = { ...body, slug: freeSlug(str(body.slug), taken), id: newId(), created_at: new Date().toISOString() };
       const error = validateDesign(row);
-      if (error) return fail(error, error.startsWith("Ya existe") ? 409 : 400);
+      if (error) return fail(error);
       db.designs.push(row);
       linkMainImage(row.id as string, row.brand_id as string, row.image_url as string);
       log("create", "design", row.id as string, { slug: row.slug });
@@ -107,7 +112,7 @@ export function createDemoTransport(seed: DemoSeed) {
       if (!current) return fail("Diseño no encontrado", 404);
       const next = { ...current, ...body };
       const error = validateDesign(next);
-      if (error) return fail(error, error.startsWith("Ya existe") ? 409 : 400);
+      if (error) return fail(error, error === DUPLICATE_DESIGN_MESSAGE ? 409 : 400);
       Object.assign(current, next);
       linkMainImage(current.id as string, current.brand_id as string, current.image_url as string);
       log("update", "design", current.id as string, {

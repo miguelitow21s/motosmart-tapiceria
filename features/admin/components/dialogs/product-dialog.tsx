@@ -8,6 +8,7 @@ import { describedBy, Field, Select, Switch } from "@/features/admin/components/
 import { saveProduct, type ProductDraft } from "@/features/admin/lib/actions";
 import { runBusy } from "@/features/admin/lib/feedback";
 import { formatThousands, parseDigits } from "@/features/admin/lib/format";
+import { designOptionLabel, repeatedNameRefs } from "@/features/admin/lib/slug";
 import { useAdminStore } from "@/features/admin/store/admin-data";
 import type { Product } from "@/features/admin/types";
 
@@ -23,6 +24,7 @@ export function ProductDialog({ product, open, onClose }: { product: Product | n
   );
   const [errors, setErrors] = useState<Errors>({});
   const sorted = [...designs].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const refs = repeatedNameRefs(designs);
 
   async function submit() {
     const found: Errors = {};
@@ -76,7 +78,7 @@ export function ProductDialog({ product, open, onClose }: { product: Product | n
             <option value="">Elige un diseño</option>
             {sorted.map((design) => (
               <option key={design.id} value={design.id}>
-                {design.name}
+                {designOptionLabel(design, refs)}
               </option>
             ))}
           </Select>

@@ -2,6 +2,7 @@
 
 import { useId, useMemo } from "react";
 import { Field, Select } from "@/features/admin/components/fields";
+import { designOptionLabel, repeatedNameRefs } from "@/features/admin/lib/slug";
 import { useAdminStore } from "@/features/admin/store/admin-data";
 import { cn } from "@/lib/cn";
 
@@ -25,6 +26,7 @@ export function LinkFields({
   const designs = useAdminStore((state) => state.designs);
   const brands = useAdminStore((state) => state.brands);
 
+  const refs = useMemo(() => repeatedNameRefs(designs), [designs]);
   const groups = useMemo(() => {
     const sorted = [...designs].sort((a, b) => a.name.localeCompare(b.name, "es"));
     return brands
@@ -67,14 +69,14 @@ export function LinkFields({
           {brandId
             ? groups[0]?.designs.map((design) => (
                 <option key={design.id} value={design.id}>
-                  {design.name}
+                  {designOptionLabel(design, refs)}
                 </option>
               ))
             : groups.map((group) => (
                 <optgroup key={group.brand.id} label={group.brand.name}>
                   {group.designs.map((design) => (
                     <option key={design.id} value={design.id}>
-                      {design.name}
+                      {designOptionLabel(design, refs)}
                     </option>
                   ))}
                 </optgroup>

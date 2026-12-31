@@ -11,6 +11,7 @@ import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { describedBy, Field, PriceInput, Select } from "@/features/admin/components/fields";
 import { confirmAction, runBusy } from "@/features/admin/lib/feedback";
 import { copyText, createOrder, payLink, payLinkWhatsApp } from "@/features/admin/lib/order-actions";
+import { designOptionLabel, repeatedNameRefs } from "@/features/admin/lib/slug";
 import { goToTab } from "@/features/admin/lib/tabs";
 import { useAdminData, useAdminStore } from "@/features/admin/store/admin-data";
 import { bogotaDay } from "@/features/payments/sales";
@@ -82,11 +83,12 @@ export function NewOrderDialog({
   const brands = useAdminStore((state) => state.brands);
   const designOptions = useMemo(() => {
     const brandName = new Map(brands.map((brand) => [brand.id, brand.name]));
+    const refs = repeatedNameRefs(designs);
     return designs
       .map((design) => {
         // El precio que ve el cliente hoy: el de promoción solo si está vigente.
         const { value, showable } = currentPrice(design);
-        return { id: design.id, label: `${design.name} · ${brandName.get(design.brand_id) ?? ""}`, price: showable ? value : null };
+        return { id: design.id, label: `${designOptionLabel(design, refs)} · ${brandName.get(design.brand_id) ?? ""}`, price: showable ? value : null };
       })
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
   }, [designs, brands]);

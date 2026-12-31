@@ -45,14 +45,7 @@ export function priceNeedsReview(price: number | null | undefined) {
   return priceLooksIncomplete(price) || (price != null && price > MAX_PRICE);
 }
 
-export function toSlug(text: string) {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
+export { toSlug } from "@/features/admin/lib/slug";
 
 /** Fecha ISO a valor de <input type="datetime-local"> en la hora del teléfono. */
 export function toDatetimeLocal(value: string | null | undefined) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,9 +15,9 @@ import {
   MAX_PRICE,
   TOO_HIGH_PRICE_TEXT,
   priceLooksIncomplete,
-  toDatetimeLocal,
-  toSlug
+  toDatetimeLocal
 } from "@/features/admin/lib/format";
+import { freeSlug, SLUG_MAX, toSlug } from "@/features/admin/lib/slug";
 import { getAdminState, setAdminState, useAdminData, useAdminStore } from "@/features/admin/store/admin-data";
 import type { Design } from "@/features/admin/types";
 import { isAllowedPhotoUrl, ownPhoto, PHOTO_URL_HINT } from "@/lib/photos";
@@ -92,7 +92,8 @@ function toDraft(design: Design | null, brandId: string): DesignDraft {
   };
 }
 
-function validate(draft: DesignDraft): DraftErrors {
+/** `draft.slug` ya viene resuelta; `takenSlugs` son las direcciones de los demás diseños de la marca. */
+function validate(draft: DesignDraft, takenSlugs: string[]): DraftErrors {
   const errors: DraftErrors = {};
   const name = draft.name.trim();
   if (!draft.image_url.trim()) errors.image_url = "Sube la foto principal: es la que se ve en el catálogo.";
@@ -103,9 +104,9 @@ function validate(draft: DesignDraft): DraftErrors {
   if (name.length < 2) errors.name = "Escribe el nombre del diseño (mínimo 2 letras).";
   if (!draft.brand_id) errors.brand_id = "Elige la marca de la moto.";
   if (draft.short_description.length > DESCRIPTION_MAX) errors.short_description = `Máximo ${DESCRIPTION_MAX} caracteres.`;
-  const slug = draft.slug.trim() || toSlug(name);
-  if (draft.slug.trim() && !/^[a-z0-9-]+$/.test(draft.slug.trim())) errors.slug = "Solo minúsculas sin tildes, números y guiones.";
-  else if (name.length >= 2 && slug.length < 2) errors.slug = "Escribe una dirección de al menos 2 letras.";
+  if (draft.slug && !/^[a-z0-9-]+$/.test(draft.slug)) errors.slug = "Solo minúsculas sin tildes, números y guiones.";
+  else if (name.length >= 2 && draft.slug.length < 2) errors.slug = "Escribe una dirección de al menos 2 letras.";
+  else if (takenSlugs.includes(draft.slug)) errors.slug = "Otro diseño de esta marca ya usa esa dirección. Escribe otra.";
   if (!draft.base_price || draft.base_price <= 0) errors.base_price = "Escribe el precio.";
   else if (priceLooksIncomplete(draft.base_price)) errors.base_price = INCOMPLETE_PRICE_TEXT;
   else if (draft.base_price > MAX_PRICE) errors.base_price = TOO_HIGH_PRICE_TEXT;
@@ -175,7 +176,7 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [photoPending, setPhotoPending] = useState(false);
-  const [slugTouched, setSlugTouched] = useState(!isNew);
+  const [slugTouched, setSlugTouched] = useState(false);
   const photoRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const ids = {
@@ -192,15 +193,25 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
   } as const;
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  const brandSlug = brands.find((brand) => brand.id === draft.brand_id)?.slug;
+  const brand = brands.find((item) => item.id === draft.brand_id);
+
+  // El nombre se puede repetir; la dirección no. Mientras no la escriban a mano
+  // sale sola: la del nombre (o la que ya tenía, al editar) y, si otra silla de
+  // la marca la usa, con un número al final.
+  const designs = useAdminStore((state) => state.designs);
+  const others = useMemo(
+    () => designs.filter((design) => design.brand_id === draft.brand_id && design.id !== draft.id),
+    [designs, draft.brand_id, draft.id]
+  );
+  const takenSlugs = useMemo(() => others.map((design) => design.slug), [others]);
+  const typedSlug = slugTouched ? draft.slug.trim() : "";
+  const slug = typedSlug || freeSlug(editing && !slugTouched ? editing.slug : toSlug(draft.name), takenSlugs);
+  const nameSlug = toSlug(draft.name);
+  const sameName = Boolean(brand && nameSlug) && others.some((design) => toSlug(design.name) === nameSlug);
   const summary = draft.promotion_active ? promoSummary(draft) : null;
 
   function update(changes: Partial<DesignDraft>) {
-    setDraft((current) => {
-      const next = { ...current, ...changes };
-      if ("name" in changes && !slugTouched) next.slug = toSlug(changes.name ?? "");
-      return next;
-    });
+    setDraft((current) => ({ ...current, ...changes }));
     // El error de un campo se va en cuanto se corrige ese campo.
     const touched = Object.keys(changes) as (keyof DesignDraft)[];
     if (touched.some((key) => errors[key])) {
@@ -251,7 +262,8 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
   }
 
   async function submit() {
-    const found = validate(draft);
+    const ready = { ...draft, slug };
+    const found = validate(ready, takenSlugs);
     setErrors(found);
     const first = FIELD_ORDER.find((key) => found[key]);
     if (first) {
@@ -273,7 +285,7 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
       return;
     }
     await runBusy(isNew ? "Creando diseño…" : "Guardando diseño…", async () => {
-      if (await saveDesign(draft)) close();
+      if (await saveDesign(ready)) close();
     });
   }
 
@@ -401,7 +413,17 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
 
         <Section title="Datos">
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field id={ids.name} label="Nombre" error={errors.name} className="sm:col-span-2">
+            <Field
+              id={ids.name}
+              label="Nombre"
+              error={errors.name}
+              hint={
+                sameName
+                  ? `Ya hay otra silla con este nombre en ${brand?.name}. Puedes guardarla igual: escribe el color o el material en la descripción para distinguirlas.`
+                  : undefined
+              }
+              className="sm:col-span-2"
+            >
               <Input
                 id={ids.name}
                 value={draft.name}
@@ -409,7 +431,7 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
                 autoComplete="off"
                 placeholder="Ej.: Pulsar NS 200 diamante"
                 aria-invalid={Boolean(errors.name)}
-                aria-describedby={describedBy(ids.name, undefined, errors.name)}
+                aria-describedby={describedBy(ids.name, sameName ? "hint" : undefined, errors.name)}
                 onChange={(event) => update({ name: event.target.value })}
               />
             </Field>
@@ -462,12 +484,12 @@ function DesignDialog({ target, open }: { target: string; open: boolean }) {
               id={ids.slug}
               label="Dirección"
               error={errors.slug}
-              hint={`motosmartapiceria.com/marca/${brandSlug ?? "marca"}/${draft.slug || toSlug(draft.name) || "nombre"}`}
+              hint={`motosmartapiceria.com/marca/${brand?.slug ?? "marca"}/${slug || "nombre"}`}
             >
               <Input
                 id={ids.slug}
-                value={draft.slug}
-                maxLength={NAME_MAX}
+                value={slugTouched ? draft.slug : slug}
+                maxLength={SLUG_MAX}
                 autoCapitalize="none"
                 autoComplete="off"
                 spellCheck={false}
